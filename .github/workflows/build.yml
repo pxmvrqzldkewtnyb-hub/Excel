@@ -19,11 +19,30 @@ jobs:
       - name: Download GBDK
         shell: pwsh
         run: |
+          $release = Invoke-RestMethod `
+            -Uri "https://api.github.com/repos/gbdk-2020/gbdk-2020/releases/latest"
+
+          $asset = $release.assets |
+            Where-Object { $_.name -match 'win.*\.zip$' } |
+            Select-Object -First 1
+
+          if (!$asset) {
+            $asset = $release.assets |
+              Where-Object { $_.name -match '\.zip$' } |
+              Select-Object -First 1
+          }
+
+          if (!$asset) {
+            throw "No ZIP asset found in latest GBDK release."
+          }
+
+          Write-Host "Downloading $($asset.name)"
+
           Invoke-WebRequest `
-            -Uri "https://github.com/gbdk-2020/gbdk-2020/releases/latest/download/gbdk-win.zip" `
+            -Uri $asset.browser_download_url `
             -OutFile GBDK.zip
 
-          Expand-Archive GBDK.zip -DestinationPath GBDK
+          Expand-Archive GBDK.zip -DestinationPath GBDK -Force
 
       - name: Compile ROM
         shell: pwsh
@@ -35,18 +54,10 @@ jobs:
             throw "GBDK compiler not found"
           }
 
-          if (!(Test-Path Main.c)) {
-            throw "Main.c not found"
-          }
-
           & $compiler.FullName -o game.gb Main.c
 
           if ($LASTEXITCODE -ne 0) {
             throw "Compilation failed"
-          }
-
-          if (!(Test-Path game.gb)) {
-            throw "ROM was not generated"
           }
 
       - name: Upload ROM
