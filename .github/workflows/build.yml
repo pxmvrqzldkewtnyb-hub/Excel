@@ -1,0 +1,56 @@
+name: Build Game Boy ROM
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download GBDK
+        shell: pwsh
+        run: |
+          Invoke-WebRequest `
+            -Uri "https://github.com/gbdk-2020/gbdk-2020/releases/latest/download/gbdk-win.zip" `
+            -OutFile GBDK.zip
+
+          Expand-Archive GBDK.zip -DestinationPath GBDK
+
+      - name: Compile ROM
+        shell: pwsh
+        run: |
+          $compiler = Get-ChildItem GBDK -Filter lcc.exe -Recurse |
+            Select-Object -First 1
+
+          if (!$compiler) {
+            throw "GBDK compiler not found"
+          }
+
+          if (!(Test-Path Main.c)) {
+            throw "Main.c not found"
+          }
+
+          & $compiler.FullName -o game.gb Main.c
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Compilation failed"
+          }
+
+          if (!(Test-Path game.gb)) {
+            throw "ROM was not generated"
+          }
+
+      - name: Upload ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-boy-rom
+          path: game.gb
